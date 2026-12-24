@@ -83,7 +83,7 @@ switchport trunk allowed vlan 10,20,30,40
 no shutdown
 exit
 
-! Apagar y deshabilitar los puertos FastEthernet libres
+! Apagar los puertos FastEthernet libres restantes
 interface range FastEthernet0/9 - 24
 shutdown
 end
