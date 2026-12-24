@@ -1,0 +1,90 @@
+Switch1:
+
+! Entrar en modo privilegiado (Enable)
+enable
+configure terminal
+
+! Cambiar el nombre del Switch
+hostname Switch1-ZaraTech
+
+! Contraseña para el modo privilegiado (Enable)
+enable secret ZaraTech2026
+
+! Usuario local con todos los privilegios
+username admin privilege 15 secret ZaraTech2026
+
+! Contraseña de consola
+line con 0
+password ZaraTech2026
+login
+exit
+
+! Acceso remoto (VTY 0-15) con autenticación local y SSH
+ip domain-name zaratech.local
+crypto key generate rsa
+2048
+ip ssh version 2
+line vty 0 15
+login local
+transport input ssh
+exit
+
+! Cifrado obligatorio de contraseñas en texto plano
+service password-encryption
+end
+write memory
+
+configure terminal
+
+! Crear las 4 VLANs del proyecto
+vlan 10
+name GESTION
+vlan 20
+name SERVIDORES
+vlan 30
+name EMPLEADOS
+vlan 40
+name INVITADOS
+exit
+
+! Puertos de acceso para la VLAN 10 (GESTION)
+interface range FastEthernet0/1 - 5
+switchport mode access
+switchport access vlan 10
+switchport port-security
+switchport port-security maximum 1
+switchport port-security violation restrict
+switchport port-security mac-address sticky
+no shutdown
+exit
+
+! Puerto de acceso para el Servidor Zentyal (VLAN 20 de SERVIDORES)
+interface range FastEthernet0/6 - 8
+switchport mode access
+switchport access vlan 20
+switchport port-security
+switchport port-security maximum 1
+switchport port-security violation restrict
+switchport port-security mac-address sticky
+no shutdown
+exit
+
+! Enlace troncal hacia el Router (GigabitEthernet0/1)
+interface GigabitEthernet0/1
+switchport mode trunk
+switchport trunk allowed vlan 10,20,30,40
+no shutdown
+exit
+
+! Enlace troncal hacia Switch2 (GigabitEthernet0/2)
+interface GigabitEthernet0/2
+switchport mode trunk
+switchport trunk allowed vlan 10,20,30,40
+no shutdown
+exit
+
+! Apagar y deshabilitar los puertos FastEthernet libres
+interface range FastEthernet0/9 - 24
+shutdown
+end
+write
