@@ -1,0 +1,41 @@
+#!/bin/bash
+
+# backup_zaratech.sh - Respaldo automático de Zentyal y Zabbix (ZaraTech)
+
+# Variables de fecha y rutas de archivos y carpetas
+FECHA=$(date +%F)
+DIA_SEMANA=$(date +%u)
+DIA_MES=$(date +%d)
+SSH="ssh -i /root/.ssh/id_rsa -o BatchMode=yes"
+LOG="/var/log/backupzaratech.log" # Ruta del archivo de los registros log
+BASE="/var/backups/zaratech_storage" # Ruta de la carpeta raíz donde se guardarán las demás carpetas con las copias de seguridad
+COPIA_DIARIA="$BASE/diario/$FECHA" # Ruta de la carpeta de la copia de seguridad diaria
+COPIA_SEMANAL="$BASE/semanal/$FECHA" # Ruta de la carpeta de la copia de seguridad semanal
+COPIA_MENSUAL="$BASE/mensual/$FECHA" # Ruta de la carpeta de la copia de seguridad mensual
+
+# Creación de las carpetas donde se guardarán cada una de las copias de seguridad diarias en función del servidor Zentyal o Zabbix, y en función de los datos a guardar
+mkdir -p "$COPIA_DIARIA/zentyal/etc_zentyal" "$COPIA_DIARIA/zentyal/shares" "$COPIA_DIARIA/zabbix/etc_zabbix" "$BASE/semanal" "$BASE/mensual"
+
+# Escribe en el archivo backupzaratech.log la fecha y la hora actual, además de un mensaje de inicio
+echo "[$FECHA $(date +%T)] Iniciando backups..." >> "$LOG"
+
+# Copia de seguridad de Zentyal - 192.168.20.10 (configuración y carpetas compartidas)
+rsync -az --delete -e "$SSH" root@192.168.20.10:/etc/zentyal/ "$COPIA_DIARIA/zentyal/etc_zentyal/" >> "$LOG" 2>&1
+rsync -az --delete -e "$SSH" root@192.168.20.10:/home/samba/shares/ "$COPIA_DIARIA/zentyal/shares/" >> "$LOG" 2>&1
+
+# Copia de seguridad de Zabbix - 192.168.20.20 (volcado base de datos, descarga y configuración)
+$SSH root@192.168.20.20 "mysqldump --defaults-extra-file=/root/.my.cnf --single-transaction --no-tablespaces zabbix > /tmp/zabbix_db.sql" >> "$LOG" 2>&1
+rsync -az -e "$SSH" root@192.168.20.20:/tmp/zabbix_db.sql "$COPIA_DIARIA/zabbix/" >> "$LOG" 2>&1
+rsync -az -e "$SSH" root@192.168.20.20:/etc/zabbix/ "$COPIA_DIARIA/zabbix/etc_zabbix/" >> "$LOG" 2>&1
+
+# Copias de seguridad semanales (domingo) y mensuales (día 1)
+[ "$DIA_SEMANA" -eq 7 ] && cp -a "$COPIA_DIARIA" "$COPIA_SEMANAL"
+[ "$DIA_MES" = "01" ] && cp -a "$COPIA_DIARIA" "$COPIA_MENSUAL"
+
+# Rotación y limpieza por antigüedad (7, 28 y 365 días)
+find "$BASE/diario" -maxdepth 1 -mindepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null
+find "$BASE/semanal" -maxdepth 1 -mindepth 1 -type d -mtime +28 -exec rm -rf {} + 2>/dev/null
+find "$BASE/mensual" -maxdepth 1 -mindepth 1 -type d -mtime +365 -exec rm -rf {} + 2>/dev/null
+
+# Escribe en el archivo backupzaratech.log la fecha y hora actual, y el cierre del archivo de registro log
+echo "[$FECHA $(date +%T)] Backups completados" >> "$LOG"
